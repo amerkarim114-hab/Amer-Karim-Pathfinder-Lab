@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>معمل المسارات — عامر كريم</title>
+<meta name="description" content="ارسم حواجز ورمل على شبكة، وشوف BFS وDijkstra وA* بيوصلوا إزاي وبيستهلكوا قد إيه. مشروع من مشاريع عامر كريم.">
+<style>
+  :root{
+    --bg:#080b12; --panel:#111826; --panel2:#162033; --line:#22304a;
+    --gold:#e8c56a; --gold2:#f6e2a8; --txt:#e9eefb; --dim:#8e9cb8;
+    --wall:#1b2436; --sand:#4a3f22; --start:#57d38c; --end:#ef6f6f;
+    --seen:#2b4a7a; --path:#e8c56a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{
+    background:radial-gradient(1100px 500px at 15% -10%,#16233a 0%,transparent 60%),
+               radial-gradient(900px 500px at 100% 110%,#241f38 0%,transparent 55%),var(--bg);
+    color:var(--txt);font-family:"Segoe UI",Tahoma,"Noto Kufi Arabic",system-ui,sans-serif;line-height:1.6
+  }
+  header{padding:22px 18px 8px;text-align:center}
+  header .brand{font-size:12px;letter-spacing:.35em;color:var(--gold);opacity:.9}
+  header h1{margin:6px 0 4px;font-size:clamp(22px,3.6vw,34px)}
+  header p{margin:0;color:var(--dim);font-size:14px}
+  main{max-width:1040px;margin:0 auto;padding:14px 14px 60px}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
+        border-radius:16px;padding:14px;margin:14px 0;box-shadow:0 16px 36px rgba(0,0,0,.35)}
+  .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+  .bar > div{flex:1 1 150px}
+  label{display:block;font-size:12px;color:var(--dim);margin-bottom:5px}
+  select,button{font:inherit}
+  select{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0c1220;color:var(--txt)}
+  button{cursor:pointer;border-radius:10px;border:1px solid var(--line);background:#1a2438;color:var(--txt);
+         padding:10px 16px;transition:.15s}
+  button:hover{transform:translateY(-1px);border-color:var(--gold)}
+  button.primary{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#201a05;border:0;font-weight:700}
+  button:disabled{opacity:.5;cursor:not-allowed;transform:none}
+  .canvasWrap{position:relative;margin-top:12px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#060910}
+  canvas{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--dim);margin-top:10px}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-inline-end:5px;vertical-align:-1px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}
+  .stat{background:#0c1220;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .stat b{display:block;font-size:20px;color:var(--gold2)}
+  .stat span{font-size:12px;color:var(--dim)}
+  .note{margin-top:12px;font-size:14px;color:var(--txt);background:#0c1220;border:1px dashed var(--line);
+        border-radius:12px;padding:12px;min-height:52px}
+  .note b{color:var(--gold2)}
+  .hint{font-size:12px;color:var(--dim);margin-top:8px}
+  footer{text-align:center;color:var(--dim);font-size:12px;padding:18px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">AMER KARIM</div>
+  <h1>معمل المسارات</h1>
+  <p>ارسم حواجز ورمل، واختار خوارزمية، وشوف بعينك مين بيوصل أسرع ومين بيختار الطريق الأرخص.</p>
+</header>
+
+<main>
+  <div class="card">
+    <div class="bar">
+      <div>
+        <label for="algo">الخوارزمية</label>
+        <select id="algo">
+          <option value="bfs">BFS — أقصر عدد خطوات</option>
+          <option value="dijkstra">Dijkstra — أرخص تكلفة</option>
+          <option value="astar">A* — أسرع مع تقدير المسافة</option>
+        </select>
+      </div>
+      <div>
+        <label for="tool">أداة الرسم</label>
+        <select id="tool">
+          <option value="wall">حاجز</option>
+          <option value="sand">رمل (تكلفته 3)</option>
+          <option value="erase">مسح</option>
+          <option value="start">نقطة البداية</option>
+          <option value="end">نقطة النهاية</option>
+        </select>
+      </div>
+      <div style="flex:0 0 auto">
+        <label>&nbsp;</label>
+        <button class="primary" id="run">شغّل</button>
+      </div>
+      <div style="flex:0 0 auto">
+        <label>&nbsp;</label>
+        <button id="maze">متاهة عشوائية</button>
+      </div>
+      <div style="flex:0 0 auto">
+        <label>&nbsp;</label>
+        <button id="clear">نظّف</button>
+      </div>
+    </div>
+
+    <div class="canvasWrap"><canvas id="cv"></canvas></div>
+
+    <div class="legend">
+      <span><i style="background:#0e1626;border:1px solid #22304a"></i>أرض عادية (1)</span>
+      <span><i style="background:#4a3f22"></i>رمل (3)</span>
+      <span><i style="background:#1b2436"></i>حاجز</span>
+      <span><i style="background:#2b4a7a"></i>اتزار</span>
+      <span><i style="background:#e8c56a"></i>الطريق</span>
+      <span><i style="background:#57d38c"></i>البداية</span>
+      <span><i style="background:#ef6f6f"></i>النهاية</span>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b id="sVisited">0</b><span>خانة اتزارت</span></div>
+      <div class="stat"><b id="sSteps">0</b><span>خطوات الطريق</span></div>
+      <div class="stat"><b id="sCost">0</b><span>تكلفة الطريق</span></div>
+      <div class="stat"><b id="sTime">—</b><span>وقت الحساب</span></div>
+    </div>
+
+    <div class="note" id="note">اختار أداة وارسم على الشبكة، وبعدين اضغط «شغّل».</div>
+    <div class="hint">على الموبايل: اسحب بإصبعك للرسم. الرمل بيكلّف 3 أضعاف، فـBFS ممكن يعدّي عليه وDijkstra يلتف حواليه.</div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 8px;font-size:16px">إيه الفرق بينهم؟</h3>
+    <div class="hint" style="font-size:13px;line-height:1.9">
+      <b style="color:var(--gold2)">BFS</b> بيمشي طبقة طبقة، فبيديك أقل عدد خطوات لكنه أعمى للتكلفة.<br>
+      <b style="color:var(--gold2)">Dijkstra</b> بيفتح أرخص خانة كل مرة، فبيديك أقل تكلفة حقيقية حتى لو الطريق أطول.<br>
+      <b style="color:var(--gold2)">A*</b> زي Dijkstra بس بيقدّر باقي المسافة، فبيوصل لنفس الطريق بتكلفة أقل في الخانات اللي بيزارها.
+    </div>
+  </div>
+</main>
+
+<footer>مشروع من مشاريع <strong>عامر كريم</strong> — مقارنة خوارزميات البحث عن المسار.</footer>
+
+<script>
+(function(){
+  "use strict";
+  var COLS = 34, ROWS = 20, CELL = 26;
+  var WALL = 0, EMPTY = 1, SAND = 3;
+
+  var cv = document.getElementById("cv");
+  var ctx = cv.getContext("2d");
+  var grid = [], start = {c:2, r:10}, end = {c:31, r:10};
+  var seen = [], path = [], animTimer = null, lastStats = null;
+
+  function resize(){
+    var wrapW = cv.parentElement.clientWidth || 900;
+    CELL = Math.max(12, Math.floor(wrapW / COLS));
+    var w = CELL * COLS, h = CELL * ROWS;
+    var dpr = window.devicePixelRatio || 1;
+    cv.width = w * dpr; cv.height = h * dpr;
+    cv.style.width = w + "px"; cv.style.height = h + "px";
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    draw();
+  }
+
+  function reset(){
+    grid = [];
+    for(var r=0;r<ROWS;r++){
+      var row = [];
+      for(var c=0;c<COLS;c++) row.push(EMPTY);
+      grid.push(row);
+    }
+    start = {c:2, r:Math.floor(ROWS/2)};
+    end = {c:COLS-3, r:Math.floor(ROWS/2)};
+    seen = []; path = []; lastStats = null;
+    setStats(0,0,0,"—");
+  }
+
+  function draw(){
+    var w = CELL*COLS, h = CELL*ROWS;
+    ctx.clearRect(0,0,w,h);
+    var seenSet = {}, pathSet = {};
+    seen.forEach(function(k){ seenSet[k] = 1; });
+    path.forEach(function(k){ pathSet[k] = 1; });
+
+    for(var r=0;r<ROWS;r++){
+      for(var c=0;c<COLS;c++){
+        var v = grid[r][c], key = r*COLS+c;
+        var x = c*CELL, y = r*CELL;
+        if(v === WALL) ctx.fillStyle = "#1b2436";
+        else if(v === SAND) ctx.fillStyle = "#4a3f22";
+        else ctx.fillStyle = "#0e1626";
+        if(pathSet[key]) ctx.fillStyle = "#e8c56a";
+        else if(seenSet[key]) ctx.fillStyle = "#2b4a7a";
+        ctx.fillRect(x,y,CELL,CELL);
+        ctx.strokeStyle = "rgba(34,48,74,.55)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x+.5,y+.5,CELL-1,CELL-1);
+        if(v === SAND && !pathSet[key] && !seenSet[key]){
+          ctx.fillStyle = "rgba(232,197,106,.35)";
+          ctx.beginPath();
+          ctx.arc(x+CELL/2, y+CELL/2, Math.max(1.5, CELL*0.09), 0, Math.PI*2);
+          ctx.fill();
+        }
+      }
+    }
+    // start & end
+    ctx.fillStyle = "#57d38c";
+    ctx.fillRect(start.c*CELL+2, start.r*CELL+2, CELL-4, CELL-4);
+    ctx.fillStyle = "#ef6f6f";
+    ctx.fillRect(end.c*CELL+2, end.r*CELL+2, CELL-4, CELL-4);
+  }
+
+  function setStats(v,s,c,t){
+    document.getElementById("sVisited").textContent = v;
+    document.getElementById("sSteps").textContent = s;
+    document.getElementById("sCost").textContent = c;
+    document.getElementById("sTime").textContent = t;
+  }
+
+  function note(html){ document.getElementById("note").innerHTML = html; }
+
+  // ---- algorithms ----
+  function neighbours(c,r){
+    var out = [];
+    if(c>0) out.push([c-1,r]);
+    if(c<COLS-1) out.push([c+1,r]);
+    if(r>0) out.push([c,r-1]);
+    if(r<ROWS-1) out.push([c,r+1]);
+    return out;
+  }
+
+  function runBFS(){
+    var q = [start], prev = {}, seenOrder = [], dist = {};
+    prev[start.r*COLS+start.c] = -1;
+    dist[start.r*COLS+start.c] = 0;
+    var found = false;
+    while(q.length){
+      var cur = q.shift(), key = cur.r*COLS+cur.c;
+      seenOrder.push(key);
+      if(cur.c === end.c && cur.r === end.r){ found = true; break; }
+      var ns = neighbours(cur.c, cur.r);
+      for(var i=0;i<ns.length;i++){
+        var nc = ns[i][0], nr = ns[i][1], nk = nr*COLS+nc;
+        if(grid[nr][nc] === WALL) continue;
+        if(nk in dist) continue;
+        dist[nk] = dist[key] + 1;
+        prev[nk] = key;
+        q.push({c:nc, r:nr});
+      }
+    }
+    return {found:found, seenOrder:seenOrder, prev:prev, cost:function(k){ return 1; }};
+  }
+
+  function runDijkstra(useHeuristic){
+    var dist = {}, prev = {}, done = {}, seenOrder = [];
+    var skey = start.r*COLS+start.c, ekey = end.r*COLS+end.c;
+    dist[skey] = 0;
+    var pq = [{key:skey, d:0, f:0}];
+    function push(key,d,f){ pq.push({key:key,d:d,f:f}); }
+    function pop(){
+      var bi = 0;
+      for(var i=1;i<pq.length;i++) if(pq[i].f < pq[bi].f) bi = i;
+      return pq.splice(bi,1)[0];
+    }
+    var found = false;
+    while(pq.length){
+      var cur = pop();
+      if(done[cur.key]) continue;
+      done[cur.key] = 1;
+      seenOrder.push(cur.key);
+      if(cur.key === ekey){ found = true; break; }
+      var cc = cur.key % COLS, cr = Math.floor(cur.key / COLS);
+      var ns = neighbours(cc, cr);
+      for(var i=0;i<ns.length;i++){
+        var nc = ns[i][0], nr = ns[i][1], nk = nr*COLS+nc;
+        if(grid[nr][nc] === WALL) continue;
+        var w = grid[nr][nc];
+        var nd = cur.d + w;
+        if(!(nk in dist) || nd < dist[nk]){
+          dist[nk] = nd; prev[nk] = cur.key;
+          var h = useHeuristic ? (Math.abs(nc-end.c) + Math.abs(nr-end.r)) : 0;
+          push(nk, nd, nd + h);
+        }
+      }
+    }
+    return {found:found, seenOrder:seenOrder, prev:prev, dist:dist, endKey:ekey};
+  }
+
+  function buildPath(prev, endKey){
+    var out = [], k = endKey, guard = 0;
+    while(k !== -1 && guard++ < 10000){
+      out.push(k);
+      k = prev[k];
+      if(k === undefined) break;
+    }
+    return out.reverse();
+  }
+
+  function animate(seenOrder, pathKeys, stats, algoName){
+    if(animTimer) clearInterval(animTimer);
+    var i = 0, step = Math.max(1, Math.round(seenOrder.length/260));
+    seen = []; path = [];
+    animTimer = setInterval(function(){
+      var slice = seenOrder.slice(i, i+step);
+      seen = seen.concat(slice);
+      i += step;
+      if(i >= seenOrder.length){
+        clearInterval(animTimer);
+        animTimer = null;
+        path = pathKeys;
+      }
+      draw();
+    }, 16);
+    setStats(seenOrder.length, pathKeys.length ? pathKeys.length-1 : 0, stats.cost, stats.time);
+    var name = algoName;
+    if(!stats.found){
+      note("<b>" + name + "</b> خلص كل الخانات الممكنة وملقاش طريق — النهاية معزولة بالحواجز.");
+    } else {
+      note("<b>" + name + "</b> اتزار <b>" + seenOrder.length + "</b> خانة، ولقى طريق طوله <b>" +
+           (pathKeys.length-1) + "</b> خطوة وتكلفته <b>" + stats.cost + "</b>. الحساب نفسه خد <b>" + stats.time + "</b>.");
+    }
+  }
+
+  function computeCost(pathKeys){
+    var total = 0;
+    for(var i=1;i<pathKeys.length;i++){
+      var k = pathKeys[i];
+      total += grid[Math.floor(k/COLS)][k % COLS];
+    }
+    return total;
+  }
+
+  function run(){
+    if(animTimer) clearInterval(animTimer);
+    seen = []; path = []; draw();
+    var algo = document.getElementById("algo").value;
+    var t0 = performance.now();
+    var res, pathKeys = [], cost = 0, name = "";
+    if(algo === "bfs"){
+      name = "BFS";
+      res = runBFS();
+      if(res.found) pathKeys = buildPath(res.prev, end.r*COLS+end.c);
+      cost = pathKeys.length ? pathKeys.length-1 : 0; // كل خطوة = 1
+      var bfsCost = 0;
+      for(var i=1;i<pathKeys.length;i++){
+        var k = pathKeys[i];
+        bfsCost += grid[Math.floor(k/COLS)][k % COLS];
+      }
+      cost = bfsCost;
+    } else {
+      var h = algo === "astar";
+      name = h ? "A*" : "Dijkstra";
+      res = runDijkstra(h);
+      if(res.found){
+        pathKeys = buildPath(res.prev, res.endKey);
+        cost = res.dist[res.endKey];
+      }
+    }
+    var t1 = performance.now();
+    var stats = {found:res.found, cost:cost, time:(t1-t0).toFixed(2) + " ms"};
+    lastStats = stats;
+    animate(res.seenOrder, pathKeys, stats, name);
+  }
+
+  function randomMaze(){
+    reset();
+    for(var r=0;r<ROWS;r++){
+      for(var c=0;c<COLS;c++){
+        if(Math.random() < 0.22) grid[r][c] = WALL;
+        else if(Math.random() < 0.10) grid[r][c] = SAND;
+      }
+    }
+    grid[start.r][start.c] = EMPTY;
+    grid[end.r][end.c] = EMPTY;
+    seen = []; path = [];
+    setStats(0,0,0,"—");
+    note("متاهة جديدة. اختار خوارزمية واضغط «شغّل» وقارن عدد الخانات والتكلفة.");
+    draw();
+  }
+
+  // ---- drawing on the canvas ----
+  var painting = false;
+  function cellFromEvent(e){
+    var rect = cv.getBoundingClientRect();
+    var x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+    var y = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+    var c = Math.floor(x / (rect.width / COLS));
+    var r = Math.floor(y / (rect.height / ROWS));
+    if(c < 0 || c >= COLS || r < 0 || r >= ROWS) return null;
+    return {c:c, r:r};
+  }
+  function paint(e){
+    var cell = cellFromEvent(e);
+    if(!cell) return;
+    var tool = document.getElementById("tool").value;
+    var c = cell.c, r = cell.r;
+    if(tool === "start"){ if(grid[r][c] === WALL) return; start = {c:c, r:r}; }
+    else if(tool === "end"){ if(grid[r][c] === WALL) return; end = {c:c, r:r}; }
+    else if(tool === "wall"){
+      if((c === start.c && r === start.r) || (c === end.c && r === end.r)) return;
+      grid[r][c] = WALL;
+    }
+    else if(tool === "sand"){
+      if((c === start.c && r === start.r) || (c === end.c && r === end.r)) return;
+      grid[r][c] = SAND;
+    }
+    else if(tool === "erase"){
+      if((c === start.c && r === start.r) || (c === end.c && r === end.r)) return;
+      grid[r][c] = EMPTY;
+    }
+    seen = []; path = [];
+    draw();
+  }
+
+  cv.addEventListener("mousedown", function(e){ painting = true; paint(e); });
+  cv.addEventListener("mousemove", function(e){ if(painting) paint(e); });
+  window.addEventListener("mouseup", function(){ painting = false; });
+  cv.addEventListener("touchstart", function(e){ e.preventDefault(); painting = true; paint(e); }, {passive:false});
+  cv.addEventListener("touchmove", function(e){ e.preventDefault(); if(painting) paint(e); }, {passive:false});
+  window.addEventListener("touchend", function(){ painting = false; });
+
+  document.getElementById("run").addEventListener("click", run);
+  document.getElementById("maze").addEventListener("click", randomMaze);
+  document.getElementById("clear").addEventListener("click", function(){
+    reset(); draw(); note("الشبكة نضيفة. ارسم من جديد.");
+  });
+  document.getElementById("algo").addEventListener("change", function(){
+    seen = []; path = []; setStats(0,0,0,"—"); draw();
+    var a = this.value;
+    note(a === "bfs" ? "<b>BFS</b> بيعد الخطوات بس، فالرمل عنده زي الأرض العادية."
+       : a === "dijkstra" ? "<b>Dijkstra</b> بيحسب تكلفة كل خانة، فالرمل (3) بيخلّيه يلتف حواليه."
+       : "<b>A*</b> زي Dijkstra بس بيجرّب الخانات اللي ناحية الهدف الأول، فبيزار أقل.");
+  });
+  window.addEventListener("resize", resize);
+
+  reset();
+  resize();
+  note("الشبكة جاهزة. ارسم حواجز أو رمل، وبعدين اضغط <b>شغّل</b>، وغيّر الخوارزمية وشوف الفرق في عدد الخانات والتكلفة.");
+})();
+</script>
+</body>
+</html>
